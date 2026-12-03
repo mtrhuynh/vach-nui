@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0d1526">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Vách Núi — Cảnh vách núi 0.2.31</title>
+<title>Vách Núi — Cảnh vách núi 0.2.38</title>
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#1a1426; font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #app { position:fixed; inset:0; }
@@ -18,6 +18,7 @@
   #bootTrace { margin-top:10px; font-size:11px; color:#cbb27f; max-width:82vw; word-break:break-word; text-align:center; }
   #loadPct { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:30; background:rgba(36,23,8,.78); color:#e8d9b0; font-size:13.5px; padding:6px 14px; border-radius:999px; pointer-events:none; transition:opacity .45s ease; white-space:nowrap; }
   #bowChip { position:fixed; z-index:12; transform:translate(-50%,-100%); color:#ffe9b8; font-size:16.5px; font-weight:600; cursor:pointer; user-select:none; -webkit-user-select:none; text-shadow:0 1px 4px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.65); display:none; padding:10px 14px; }
+  #sitChip { position:fixed; z-index:12; transform:translate(-50%,0); color:#ffe9b8; font-size:16.5px; font-weight:600; cursor:pointer; user-select:none; -webkit-user-select:none; text-shadow:0 1px 4px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.65); display:none; padding:10px 14px; }
 </style>
 </head>
 <body>
@@ -25,6 +26,7 @@
 <div id="loading"><div class="spin">🪷</div><div>Đang dựng vách núi…</div><div id="bootTrace"></div></div>
 <div id="loadPct">Đang tải cảnh… 0%</div>
 <div id="bowChip">🙏 Lạy</div>
+<div id="sitChip">🧘 Ngồi thiền</div>
 
 <script>
 /* Safety net: if the 3D module cannot start, never leave the visitor on the
@@ -264,8 +266,11 @@ let bowPitch = 0, bowPitch0 = 0, bowScale = 1;   // currently applied bow pose
 /* #63 (v0.2.34): rigged baby monk — mixer + clip actions. The player is
    now a rigged model (walk/idle/bow/sit); the walk clip drives the legs
    so he steps instead of gliding. Bow/kneel stay procedural (upperG
-   pitch + bodyG squash) so the pilgrimage timing is unchanged. */
-let monkMixer = null, monkWalkAct = null, monkIdleAct = null, monkClip = null;
+   pitch + bodyG squash) so the pilgrimage timing is unchanged.
+   v0.2.35: the bow clip now drives the bows (the procedural pitch lifted
+   the feet off the deck); the sit clip is wired with a sit chip; the model
+   scale/offset are corrected (1.15 / y=0) so the baby stands on the deck. */
+let monkMixer = null, monkWalkAct = null, monkIdleAct = null, monkBowAct = null, monkSitAct = null, monkClip = null;
 let recDur = 0.4, recXa0 = 0;
 let onEndPrev = false, walkInputPrev = false;
 /* Pilgrimage (v0.2.14): halved walk speed; a `journey` is an armed
@@ -281,10 +286,8 @@ let journey = null;              // {x, z, leg, retries, xaSeen, legT}
 let pilgrim = null;              // {stage, xaSeen, bowSeen, stillT}
 let ritualXa = false;            // the running xa is the mouth ritual
 const lastPos = new THREE.Vector3(0, 0, 10);
-/* v0.2.38 (Anita 2026-12-03): chú tiểu lạy bị "lùn lại" vì SEAT_SQ nén
-   chiều cao cả người xuống 0.78. Bỏ nén (=1.0) để lạy là ĐỘNG TÁC CÚI
-   (gập người tới trước qua BOW_PITCH), không phải co chiều cao. */
-const XA_PITCH = 0.34, BOW_PITCH = 0.62, SEAT_SQ = 1.0;
+/* v0.2.38 (Anita 2026-12-03): bo NEN NGUOI luc lay (SEAT_SQ 0.78 -> 1.0). Lay=dong tac bow that (gap than, chan dung yen); khong co phan tut thap. */
+const XA_PITCH = 0.34, BOW_PITCH = 0.55, SEAT_SQ = 1.0;
 function smooth01(x) { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }
 let firstFrame = true;
 const clouds = [];
@@ -1509,15 +1512,10 @@ scene.add(player);
 
 let monkLoaded = false;
 new GLTFLoader(loadMgr).load('models/baby-monk-rigged.glb?v=1', (gltf) => {
-  /* v0.2.37 (Trang 2026-12-02: baby monk floats): the baby is 1.0 m tall
-     with feet at local Y=0 (measured from the raw GLB), so scale 1.15 and
-     no vertical offset. v0.2.34 reused the solid monk2's transform
-     (S = 1.15/1.957, inner.y = 0.998*S) which left the baby 0.59 m tall
-     and floating ~0.6 m above the deck — proven by probe: foot bone
-     0.615 m above groundAt at spawn, on every walk leg, and after
-     session restore, while player.position.y - groundAt stayed 0.000
-     (the ground model was right; updateRescue never fired because it
-     measures the group, not the feet). */
+  /* v0.2.35: the baby is 1.0 m tall with feet at local Y=0 (measured from
+     the raw GLB), so scale 1.15 and no vertical offset. v0.2.34 reused the
+     solid monk2's transform (S = 1.15/1.957, inner.y = 0.998*S) which left
+     the baby 0.59 m tall and floating ~0.6 m above the deck. */
   const S = 1.15;
   const inner = new THREE.Group();
   inner.scale.setScalar(S);
@@ -1547,6 +1545,12 @@ new GLTFLoader(loadMgr).load('models/baby-monk-rigged.glb?v=1', (gltf) => {
     monkWalkAct.setLoop(THREE.LoopRepeat, Infinity);
   }
   if (idleC) { monkIdleAct = monkMixer.clipAction(idleC); monkIdleAct.play(); monkClip = 'idle'; }
+  /* v0.2.35: wire the remaining two clips. Bow is LoopOnce + clamp (the
+     sub-machine restarts it per bow); sit is LoopOnce + clamp (holds the
+     seated pose until the player stands or walks). */
+  const bowC = findClip('bow'), sitC = findClip('sit');
+  if (bowC) { monkBowAct = monkMixer.clipAction(bowC); monkBowAct.setLoop(THREE.LoopOnce, 1); monkBowAct.clampWhenFinished = true; }
+  if (sitC) { monkSitAct = monkMixer.clipAction(sitC); monkSitAct.setLoop(THREE.LoopOnce, 1); monkSitAct.clampWhenFinished = true; }
   /* If a session snapshot was restored at boot, re-assert it once now that
      the model swap completed, in case the load path re-seated the player. */
   if (sessionRestored) {
@@ -1738,6 +1742,8 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 bowChip.addEventListener('click', () => { startBow(); });
+const sitChip = document.getElementById('sitChip');
+sitChip.addEventListener('click', () => { if (animState === 'sit') standUp(); else startSit(); });
 
 /* ================= Per-frame updates ================= */
 function movePlayer(dt) {
@@ -1853,6 +1859,36 @@ function startBow() {
   bowPitch = 0; bowScale = 1; walkTarget = null;
   bowChip.textContent = '🙏 1/3';
 }
+/* v0.2.35: (re)start the skeletal bow clip for one bow. The clip is
+   6.00 s; one bow (down 0.6 + hold 0.3 + up 0.6 = 1.5 s) plays it at 4x. */
+function playBowClip() {
+  if (!monkMixer || !monkBowAct) return;
+  const from = monkClip === 'walk' ? monkWalkAct : monkClip === 'idle' ? monkIdleAct : monkClip === 'sit' ? monkSitAct : monkBowAct;
+  if (from && from !== monkBowAct) from.fadeOut(0.3);
+  monkBowAct.timeScale = 4.0;
+  monkBowAct.reset().fadeIn(0.3).play();
+  monkClip = 'bow';
+}
+/* v0.2.35: sit to meditate (the fourth baby clip). Standing up happens by
+   walking (any walk order) or by tapping the sit chip again. */
+function startSit() {
+  if (animState !== 'idle' && animState !== 'walk') return;
+  animState = 'sit'; walkTarget = null;
+  if (monkMixer && monkSitAct) {
+    const from = monkClip === 'walk' ? monkWalkAct : monkClip === 'bow' ? monkBowAct : monkIdleAct;
+    if (from && from !== monkSitAct) from.fadeOut(0.3);
+    monkSitAct.reset().fadeIn(0.3).play(); monkClip = 'sit';
+  }
+}
+function standUp() {
+  if (animState !== 'sit') return;
+  animState = 'idle';
+  if (monkMixer && monkIdleAct && monkClip !== 'idle') {
+    const from = monkClip === 'sit' ? monkSitAct : monkClip === 'bow' ? monkBowAct : monkWalkAct;
+    if (from && from !== monkIdleAct) from.fadeOut(0.3);
+    monkIdleAct.reset().fadeIn(0.3).play(); monkClip = 'idle';
+  }
+}
 function beginRecover(dur) {
   recDur = dur; animT = 0;
   recXa0 = upperG ? upperG.rotation.x : 0;
@@ -1930,6 +1966,8 @@ function updateAnim(dt, t) {
   if (animState === 'bow' && walkEdge) {
     if (walkTarget) walkTarget = null;
     if (bowPhase !== 'exit') { bowPhase = 'exit'; bowT = 0; bowExitDur = 0.35; bowPitch0 = bowPitch; }
+  } else if (animState === 'sit' && walkEdge) {
+    standUp();
   } else if (animState === 'xa' && walkEdge) {
     if (ritualXa) ritualXa = false; // a fresh order cancels the mouth pause and IS obeyed
     else if (walkTarget) walkTarget = null;
@@ -1942,10 +1980,14 @@ function updateAnim(dt, t) {
      matched to ground speed so the feet keep up), idle otherwise.
      Bow/xa/recover keep the procedural upper-body pitch. */
   if (monkMixer) {
-    const want = (animState === 'walk' && moving) ? 'walk' : 'idle';
-    if (want !== monkClip) {
-      const from = monkClip === 'walk' ? monkWalkAct : monkIdleAct;
-      const to = want === 'walk' ? monkWalkAct : monkIdleAct;
+    /* v0.2.35: all four clips. 'bow' is owned by the bow sub-machine below
+       (it restarts the bow clip per bow); walk/idle/sit crossfade here. */
+    let want = 'idle';
+    if (animState === 'walk' && moving) want = 'walk';
+    else if (animState === 'sit') want = 'sit';
+    if (animState !== 'bow' && want !== monkClip) {
+      const actFor = (n) => n === 'walk' ? monkWalkAct : n === 'sit' ? monkSitAct : monkIdleAct;
+      const from = actFor(monkClip), to = actFor(want);
       if (from && to && from !== to) { from.fadeOut(0.3); to.reset().fadeIn(0.3).play(); }
       else if (to) { to.play(); }
       monkClip = want;
@@ -1953,7 +1995,7 @@ function updateAnim(dt, t) {
     if (monkClip === 'walk' && monkWalkAct) {
       /* Walk clip natural pace at this scale: drift 0.737 m / 2.33 s x S.
          Match the ground speed (capped so the legs never blur). */
-      const S = 1.15 / 1.957;
+      const S = 1.15; // v0.2.35: baby scale (was the solid monk2's 1.15/1.957)
       const nat = (0.737 / 2.33) * S;
       monkWalkAct.timeScale = Math.max(0.5, Math.min(2.5, speed / Math.max(nat, 0.01)));
     }
@@ -1993,31 +2035,38 @@ function updateAnim(dt, t) {
       if (bowT >= 0.5) {
         bowScale = SEAT_SQ; bowPhase = 'down'; bowT = 0;
         bowChip.textContent = '🙏 ' + (bowCount + 1) + '/3';
+        playBowClip();
       }
     } else if (bowPhase === 'down') {
-      bowPitch = BOW_PITCH * smooth01(bowT / 0.6);
-      if (bowT >= 0.6) { bowPitch = BOW_PITCH; bowPhase = 'hold'; bowT = 0; }
+      /* v0.2.35: the bow clip bends the torso with the feet planted. The
+         old procedural pitch rotated the rigid model about the waist pivot
+         and lifted the feet off the deck (Anita's screenshot). */
+      if (bowT >= 0.6) { bowPhase = 'hold'; bowT = 0; }
     } else if (bowPhase === 'hold') {
       if (bowT >= 0.3) { bowPhase = 'up'; bowT = 0; }
     } else if (bowPhase === 'up') {
-      bowPitch = BOW_PITCH * (1 - smooth01(bowT / 0.6));
-      if (bowT >= 0.6) { bowPitch = 0; bowPhase = 'pause'; bowT = 0; }
+      if (bowT >= 0.6) { bowPhase = 'pause'; bowT = 0; }
     } else if (bowPhase === 'pause') {
       if (bowT >= 0.25) {
         bowCount++;
         if (bowCount >= 3) { bowPhase = 'exit'; bowT = 0; bowExitDur = 0.5; bowPitch0 = bowPitch; }
-        else { bowPhase = 'down'; bowT = 0; bowChip.textContent = '🙏 ' + (bowCount + 1) + '/3'; }
+        else { bowPhase = 'down'; bowT = 0; bowChip.textContent = '🙏 ' + (bowCount + 1) + '/3'; playBowClip(); }
       }
     } else if (bowPhase === 'exit') {
       const p = smooth01(bowT / bowExitDur);
       bowScale = SEAT_SQ + (1 - SEAT_SQ) * p;
-      bowPitch = bowPitch0 * (1 - p);
       if (bowT >= bowExitDur) {
         bowScale = 1; bowPitch = 0; animState = 'idle';
         bowChip.textContent = '🙏 Lạy';
+        if (monkMixer && monkIdleAct && monkClip !== 'idle') {
+          const from = monkClip === 'bow' ? monkBowAct : monkClip === 'walk' ? monkWalkAct : monkClip === 'sit' ? monkSitAct : monkIdleAct;
+          if (from && from !== monkIdleAct) from.fadeOut(0.3);
+          monkIdleAct.reset().fadeIn(0.3).play(); monkClip = 'idle';
+        }
       }
     }
-    if (upperG) upperG.rotation.x = bowPitch;
+    /* v0.2.35: no procedural pitch during the bow — the bow clip bends the
+       torso. upperG stays neutral so the clip is the only bow. */
   }
 
   // Recover (a xa cancelled by walking): ease the upper body to neutral.
@@ -2104,12 +2153,21 @@ function updateAnim(dt, t) {
 }
 function updateChip() {
   const d = Math.hypot(player.position.x - END_DISC.x, player.position.z - END_DISC.z);
-  if (d > 1.9) { bowChip.style.display = 'none'; return; }
+  if (d > 1.9) { bowChip.style.display = 'none'; sitChip.style.display = 'none'; return; }
   projV.set(END_DISC.x, END_DISC.y + 1.75, END_DISC.z).project(camera);
-  if (projV.z > 1) { bowChip.style.display = 'none'; return; }
+  if (projV.z > 1) { bowChip.style.display = 'none'; sitChip.style.display = 'none'; return; }
   bowChip.style.display = 'block';
   bowChip.style.left = ((projV.x * 0.5 + 0.5) * window.innerWidth) + 'px';
   bowChip.style.top = ((-projV.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+  /* v0.2.35: sit chip sits just under the bow chip; it shows only while the
+     player is idle (not bowing/xa) near the Buddha, and reads "stand up"
+     while seated. */
+  if (animState === 'idle' || animState === 'sit') {
+    sitChip.style.display = 'block';
+    sitChip.style.left = bowChip.style.left;
+    sitChip.style.top = (parseFloat(bowChip.style.top) + 44) + 'px';
+    sitChip.textContent = animState === 'sit' ? '🧘 Đứng dậy' : '🧘 Ngồi thiền';
+  } else sitChip.style.display = 'none';
 }
 /* Follow camera: while the player is driven by the arrow KEYS (never by
    tap-to-walk), ease the camera behind the avatar's heading at polar 1.12,
@@ -2232,12 +2290,14 @@ window.__vn = {
   get upperG() { return upperG; }, get bowGroup() { return bowGroup; },
   get monkLoaded() { return monkLoaded; }, get monkClip() { return monkClip; },
   get monkWalkTS() { return monkWalkAct ? monkWalkAct.timeScale : null; },
+  get monkBowTS() { return monkBowAct ? monkBowAct.timeScale : null; },
+  get monkHasBow() { return !!monkBowAct; }, get monkHasSit() { return !!monkSitAct; },
   get state() { return animState; }, get bowPhase() { return bowPhase; },
   get bowPitch() { return bowPitch; }, get bowScale() { return bowScale; },
   get walkBlend() { return walkBlend; },
   chip: bowChip, scene: () => scene,
   lamps: () => lampGroups, lampGlows: () => lampGlows,
-  startXa, startBow, sampleGround, groundAt, deckYAt, miniSurfaceY,
+  startXa, startBow, startSit, standUp, sampleGround, groundAt, deckYAt, miniSurfaceY,
   bridge: () => bridgeGroup, bridgeData: () => BRIDGE, mouthDisc: () => MOUTH_DISC,
   buddhaRock: () => buddhaRock, endDisc: () => END_DISC,
   buddha: () => buddhaGroup, buddhaPos: () => BUDDHA_POS,
