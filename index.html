@@ -76,7 +76,7 @@ class GLTFLoader extends _GLTFLoader {
 const bootMark = window.bootMark || function () {};
 bootMark('imports-ok');
 
-const VN_VER = '0.2.37';
+const VN_VER = '0.2.38';
 
 /* ================= World layout data (built geometry) =================
    The island is models/mountain.glb scaled x40, wrap y=-8.12 (apron band,
@@ -281,7 +281,10 @@ let journey = null;              // {x, z, leg, retries, xaSeen, legT}
 let pilgrim = null;              // {stage, xaSeen, bowSeen, stillT}
 let ritualXa = false;            // the running xa is the mouth ritual
 const lastPos = new THREE.Vector3(0, 0, 10);
-const XA_PITCH = 0.34, BOW_PITCH = 0.55, SEAT_SQ = 0.78;
+/* v0.2.38 (Anita 2026-12-03): chú tiểu lạy bị "lùn lại" vì SEAT_SQ nén
+   chiều cao cả người xuống 0.78. Bỏ nén (=1.0) để lạy là ĐỘNG TÁC CÚI
+   (gập người tới trước qua BOW_PITCH), không phải co chiều cao. */
+const XA_PITCH = 0.34, BOW_PITCH = 0.62, SEAT_SQ = 1.0;
 function smooth01(x) { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }
 let firstFrame = true;
 const clouds = [];
