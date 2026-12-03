@@ -76,7 +76,7 @@ class GLTFLoader extends _GLTFLoader {
 const bootMark = window.bootMark || function () {};
 bootMark('imports-ok');
 
-const VN_VER = '0.2.34';
+const VN_VER = '0.2.37';
 
 /* ================= World layout data (built geometry) =================
    The island is models/mountain.glb scaled x40, wrap y=-8.12 (apron band,
@@ -1506,10 +1506,19 @@ scene.add(player);
 
 let monkLoaded = false;
 new GLTFLoader(loadMgr).load('models/baby-monk-rigged.glb?v=1', (gltf) => {
-  const S = 1.15 / 1.957;
+  /* v0.2.37 (Trang 2026-12-02: baby monk floats): the baby is 1.0 m tall
+     with feet at local Y=0 (measured from the raw GLB), so scale 1.15 and
+     no vertical offset. v0.2.34 reused the solid monk2's transform
+     (S = 1.15/1.957, inner.y = 0.998*S) which left the baby 0.59 m tall
+     and floating ~0.6 m above the deck — proven by probe: foot bone
+     0.615 m above groundAt at spawn, on every walk leg, and after
+     session restore, while player.position.y - groundAt stayed 0.000
+     (the ground model was right; updateRescue never fired because it
+     measures the group, not the feet). */
+  const S = 1.15;
   const inner = new THREE.Group();
   inner.scale.setScalar(S);
-  inner.position.y = 0.998 * S;
+  inner.position.y = 0;
   gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; if (o.material) { if (o.geometry && o.geometry.getAttribute('color')) o.material.vertexColors = true; o.material.roughness = 0.85; } } });
   inner.add(gltf.scene);
   const pivot = new THREE.Group(); pivot.position.y = 0.45;
